@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Kenneth's 10x</title>
+  <style>
+    body {
+      background: #f8f0ff;
+      font-family: 'Press Start 2P', cursive;
+      text-align: center;
+      margin: 0;
+      padding: 0;
+    }
+    #game {
+      display: grid;
+      grid-template-columns: repeat(5, 100px);
+      grid-template-rows: repeat(4, 140px);
+      gap: 5px;
+      justify-content: center;
+      margin-top: 40px;
+    }
+    .cell {
+      width: 100px;
+      height: 140px;
+      overflow: hidden;
+      border: 2px solid #444;
+      background: #fff;
+      position: relative;
+    }
+    .reel {
+      position: absolute;
+      width: 100%;
+      height: 280px;
+      top: 0;
+      transition: top 0.4s ease;
+    }
+    .reel img {
+      width: 100%;
+      height: 140px;
+      object-fit: contain;
+      display: block;
+    }
+    .highlight {
+      border: 4px solid gold;
+      box-shadow: 0 0 15px gold;
+    }
+    #controls {
+      margin-top: 20px;
+    }
+    button, input {
+      font-size: 18px;
+      margin: 5px;
+    }
+    #status {
+      margin-top: 20px;
+      font-size: 22px;
+      font-weight: bold;
+    }
+    #balance, #betDisplay {
+      margin-top: 10px;
+      font-size: 20px;
+    }
+  </style>
+</head>
+<body>
+  <h1>🎰 Super Kenneth</h1>
+  <div id="game"></div>
+  <div id="controls">
+    <button id="spinBtn">SPIN</button><br>
+    <label for="betRange">Bet: </label>
+    <input type="range" id="betRange" min="5" max="500" step="5" value="50">
+    <div id="betDisplay">Current Bet: 50 coins</div>
+  </div>
+  <div id="status">Tap SPIN to play!</div>
+  <div id="balance">Balance: 1000 coins</div>
+
+  <script>
+    const suits = ["clubs", "diamonds", "hearts", "spades"];
+    const ranks = ["2","3","4","5","6","7","8","9","10","jack","queen","king","ace"];
+
+    const symbols = [];
+    suits.forEach(suit => {
+      ranks.forEach(rank => {
+        symbols.push(`cards/${rank}_of_${suit}.png`);
+      });
+    });
+    symbols.push("cards/scatter.png");
+
+    const rows = 4, cols = 5;
+    const grid = [];
+    const gameDiv = document.getElementById("game");
+    const statusDiv = document.getElementById("status");
+    const balanceDiv = document.getElementById("balance");
+    const betDisplay = document.getElementById("betDisplay");
+    const betRange = document.getElementById("betRange");
+
+    let balance = 1000;
+    let bet = parseInt(betRange.value);
+    let freeSpins = 0;
+    let spinCount = 0;
+
+    betRange.addEventListener("input", () => {
+      bet = parseInt(betRange.value);
+      betDisplay.textContent = `Current Bet: ${bet} coins`;
+    });
+
+    // Initialize grid
+    for (let r = 0; r < rows; r++) {
+      grid[r] = [];
+      for (let c = 0; c < cols; c++) {
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        const reel = document.createElement("div");
+        reel.className = "reel";
+        const img1 = document.createElement("img");
+        img1.src = "cards/back.png";
+        const img2 = document.createElement("img");
+        img2.src = "cards/back.png";
+        reel.appendChild(img1);
+        reel.appendChild(img2);
+        cell.appendChild(reel);
+        gameDiv.appendChild(cell);
+        grid[r][c] = cell;
+      }
+    }
+
+    function randomSymbol() {
+      return symbols[Math.floor(Math.random() * symbols.length)];
+    }
+
+    function setSymbol(cell, symbolPath) {
+      const reel = cell.querySelector(".reel");
+      const imgs = reel.querySelectorAll("img");
+      imgs[1].src = symbolPath;
+      reel.style.top = "-140px";
+      setTimeout(() => {
+        imgs[0].src = symbolPath;
+        reel.style.transition = "none";
+        reel.style.top = "0";
+        reel.offsetHeight;
+        reel.style.transition = "top 0.4s ease";
+      }, 400);
+    }
+
+    function getSymbol(cell) {
+      return cell.querySelector(".reel img").src;
+    }
+
+    function getRank(symbolPath) {
+      let file = symbolPath.split("/").pop();
+      if (file.includes("scatter")) return "scatter";
+      return file.split("_of_")[0];
+    }
+
+    function spin() {
+      spinCount++;
+      if (freeSpins > 0) {
+        freeSpins--;
+      } else {
+        if (balance < bet) {
+          statusDiv.textContent = "Not enough coins!";
+          return;
+        }
+        balance -= bet;
+        balanceDiv.textContent = `Balance: ${balance} coins`;
+      }
+      statusDiv.textContent = "Spinning...";
+      let delay = 0;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const cell = grid[r][c];
+          cell.classList.remove("highlight");
+          setTimeout(() => {
+            let symbol;
+            if (spinCount % 15 === 0 && r === 0 && c < 3) {
+              symbol = "cards/scatter.png";
+            } else {
+              symbol = randomSymbol();
+            }
+            setSymbol(cell, symbol);
+            if (r === rows-1 && c === cols-1) {
+              checkWin();
+            }
+          }, delay);
+          delay += 100;
+        }
+      }
+    }
+
+    function checkWin() {
+      let wins = 0;
+      let scatterCount = 0;
+      let reward = 0;
+
+      // Rule 1: Line wins (3+ same rank adjacent in a row)
+      for (let r = 0; r < rows; r++) {
+        let count = 1;
+        for (let c = 1; c < cols; c++) {
+          if (getRank(getSymbol(grid[r][c])) === getRank(getSymbol(grid[r][c-1])) &&
+              getRank(getSymbol(grid[r][c])) !== "scatter") {
+            count++;
+            if (count >= 3) {
+              wins++;
+              reward += bet * 2;
+              grid[r][c].classList.add("highlight");
+              grid[r][c-1].classList.add("highlight");
+              if (count === 3) grid[r][c-2].classList.add("highlight");
+            }
+          } else {
+            count = 1;
+          }
+        }
+      }
+
+      // Rule 2: Scatter wins (3+ scatters anywhere → 10 free spins)
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (getRank(getSymbol(grid[r][c])) === "scatter") {
+            scatterCount++;
+            grid[r][c].classList.add("highlight");
+          }
+        }
+      }
+      if (scatterCount >= 3) {
+        wins++;
+        reward += bet * 4; // scatter payout scales with bet
+        freeSpins += 10;
+        alert("🎉 Scatter Win! You earned 10 Free Spins!");
+      }
+
+      // Rule 3: Suit wins (8+ of same suit anywhere)
+      let suitCounts = { clubs:0, diamonds:0, hearts:0, spades:0 };
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          let symbol = getSymbol(grid[r][c]);
+          if (symbol.includes("clubs")) suitCounts.clubs++;
+          else if (symbol.includes("diamonds")) suitCounts.diamonds++;
+          else if (symbol.includes("hearts")) suitCounts.hearts++;
+          else if (symbol.includes("spades")) suitCounts.spades++;
+        }
+      }
+            for (let suit in suitCounts) {
+        if (suitCounts[suit] >= 8) {
+          wins++;
+          reward += bet * 8; // suit payout scales with bet
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              if (getSymbol(grid[r][c]).includes(suit)) {
+                grid[r][c].classList.add("highlight");
+              }
+            }
+          }
+          statusDiv.textContent = `Suit Win! 8+ ${suit} cards!`;
+        }
+      }
+
+      // Combo multiplier
+      if (wins > 1) {
+        reward *= wins;
+      }
+
+      balance += reward;
+      balanceDiv.textContent = `Balance: ${balance} coins`;
+
+      // Status message
+      if (reward === 0) {
+        statusDiv.textContent = "No Win. Try again!";
+      } else if (wins > 1) {
+        statusDiv.textContent = `🔥 COMBO ${wins}! You won ${reward} coins!`;
+      } else {
+        if (scatterCount >= 3) {
+          statusDiv.textContent = `Scatter Win! + ${reward} coins!`;
+        } else {
+          statusDiv.textContent = `WIN! You won ${reward} coins!`;
+        }
+      }
+
+      // Auto-play free spins if available
+      if (freeSpins > 0) {
+        setTimeout(spin, 1500); // automatically spin again after 1.5s
+      }
+    }
+
+    document.getElementById("spinBtn").addEventListener("click", spin);
+  </script>
+</body>
+</html>
